@@ -1,0 +1,279 @@
+GEDCOM (Genealogical Data Communication) is a standardized file format used to store and exchange genealogical data. It allows family history software and applications to share structured information about individuals and their relationships.
+
+- Level 0 -> Starts a new record (Individual, Family, Header)
+- Level 1+ -> Contains details about that record
+
+Generations are constructed by following these links:
+- Start with an individual.
+- Use FAMC to find their parents (via the FAM record).
+- Use FAMS to find their spouse and children.
+- Repeat upward or downward to build a pedigree tree.
+
+
+Synthetic GEDCOM File EXAMPLE:
+0 HEAD                                <--File header
+1 SOUR SYNTHETIC_BRANCHABLE_GENERATOR   
+1 GEDC          
+2 VERS 5.5.1                          <--GEDCOM Version/Software info
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+0 @I1@ INDI                           <--Individual record starts here
+1 NAME ROOT /Smith/
+1 SEX M
+1 BIRT
+2 DATE 5 JAN 1995
+2 PLAC Boston, MA
+1 FAMC @F4@                           <--Individual record ends here 
+0 @I2@ INDI
+1 NAME Father_1 /Smith/
+1 SEX M
+1 BIRT
+2 DATE 10 APR 1967
+2 PLAC Salem, MA
+1 FAMC @F8@                           <-- FAMC = family(child)
+1 FAMS @F4@                           <-- FAMS = family(spouse)
+0 @I3@ INDI
+1 NAME Mother_1 /Wilson/
+1 SEX F
+1 BIRT
+2 DATE 17 AUG 1967
+2 PLAC Providence, RI
+1 FAMC @F12@
+1 FAMS @F4@                 
+0 @I5@ INDI
+1 NAME P_Father_2 /Smith/
+1 SEX M
+1 BIRT
+2 DATE 14 APR 1939
+2 PLAC Salem, MA
+1 FAMC @F16@
+1 FAMS @F8@
+0 @I6@ INDI
+1 NAME P_Mother_2 /Johnson/
+1 SEX F
+1 BIRT
+2 DATE 15 MAR 1937
+2 PLAC Boston, MA
+1 FAMS @F8@
+0 @I7@ INDI
+1 NAME P_Sib_2_1 /Smith/
+1 SEX M
+1 BIRT
+2 DATE 4 MAY 1970
+2 PLAC New York, NY
+1 FAMC @F8@
+0 @I9@ INDI
+1 NAME M_Father_2 /Johnson/
+1 SEX M
+1 BIRT
+2 DATE 28 AUG 1939
+2 PLAC Portland, ME
+1 FAMS @F12@
+0 @I10@ INDI
+1 NAME M_Mother_2 /Wilson/
+1 SEX F
+1 BIRT
+2 DATE 26 JAN 1938
+2 PLAC Hartford, CT
+1 FAMC @F20@
+1 FAMS @F12@
+0 @I11@ INDI
+1 NAME M_Sib_2_1 /Wilson/
+1 SEX M
+1 BIRT
+2 DATE 15 JUN 1965
+2 PLAC Providence, RI
+1 FAMC @F12@
+0 @I13@ INDI
+1 NAME P_Father_3 /Smith/
+1 SEX M
+1 BIRT
+2 DATE 18 DEC 1911
+2 PLAC New York, NY
+1 FAMC @F24@
+1 FAMS @F16@
+0 @I14@ INDI
+1 NAME P_Mother_3 /Brown/
+1 SEX F
+1 BIRT
+2 DATE 2 AUG 1910
+2 PLAC Portland, ME
+1 FAMS @F16@
+0 @I15@ INDI
+1 NAME P_Sib_3_1 /Smith/
+1 SEX F
+1 BIRT
+2 DATE 23 JAN 1940
+2 PLAC Salem, MA
+1 FAMC @F16@
+0 @I17@ INDI
+1 NAME M_Father_3 /Miller/
+1 SEX M
+1 BIRT
+2 DATE 2 APR 1911
+2 PLAC Portland, ME
+1 FAMS @F20@
+0 @I18@ INDI
+1 NAME M_Mother_3 /Wilson/
+1 SEX F
+1 BIRT
+2 DATE 22 MAY 1910
+2 PLAC Hartford, CT
+1 FAMC @F28@
+1 FAMS @F20@
+0 @I19@ INDI
+1 NAME M_Sib_3_1 /Wilson/
+1 SEX F
+1 BIRT
+2 DATE 10 AUG 1940
+2 PLAC Boston, MA
+1 FAMC @F20@
+0 @I21@ INDI
+1 NAME P_Father_4 /Smith/
+1 SEX M
+1 BIRT
+2 DATE 4 OCT 1883
+2 PLAC Boston, MA
+1 FAMC @F32@
+1 FAMS @F24@
+0 @I22@ INDI
+1 NAME P_Mother_4 /Brown/
+1 SEX F
+1 BIRT
+2 DATE 9 NOV 1883
+2 PLAC New York, NY
+1 FAMS @F24@
+0 @I23@ INDI
+1 NAME P_Sib_4_1 /Smith/
+1 SEX F
+1 BIRT
+2 DATE 5 DEC 1913
+2 PLAC New York, NY
+1 FAMC @F24@
+0 @I25@ INDI
+1 NAME M_Father_4 /Johnson/
+1 SEX M
+1 BIRT
+2 DATE 18 AUG 1883
+2 PLAC Boston, MA
+1 FAMS @F28@
+0 @I26@ INDI
+1 NAME M_Mother_4 /Wilson/
+1 SEX F
+1 BIRT
+2 DATE 18 MAY 1885
+2 PLAC Providence, RI
+1 FAMC @F36@
+1 FAMS @F28@
+0 @I27@ INDI
+1 NAME M_Sib_4_1 /Wilson/
+1 SEX M
+1 BIRT
+2 DATE 4 JUL 1909
+2 PLAC Salem, MA
+1 FAMC @F28@
+0 @I29@ INDI
+1 NAME P_Father_5 /Smith/
+1 SEX M
+1 BIRT
+2 DATE 22 MAR 1855
+2 PLAC Hartford, CT
+1 FAMS @F32@
+0 @I30@ INDI
+1 NAME P_Mother_5 /Smith/
+1 SEX F
+1 BIRT
+2 DATE 12 SEP 1853
+2 PLAC New York, NY
+1 FAMS @F32@
+0 @I31@ INDI
+1 NAME P_Sib_5_1 /Smith/
+1 SEX F
+1 BIRT
+2 DATE 11 SEP 1881
+2 PLAC New York, NY
+1 FAMC @F32@
+0 @I33@ INDI
+1 NAME M_Father_5 /Smith/
+1 SEX M
+1 BIRT
+2 DATE 13 MAY 1855
+2 PLAC Boston, MA
+1 FAMS @F36@
+0 @I34@ INDI
+1 NAME M_Mother_5 /Wilson/
+1 SEX F
+1 BIRT
+2 DATE 23 OCT 1855
+2 PLAC Salem, MA
+1 FAMS @F36@
+0 @I35@ INDI
+1 NAME M_Sib_5_1 /Wilson/
+1 SEX F
+1 BIRT
+2 DATE 24 JAN 1882
+2 PLAC Boston, MA
+1 FAMC @F36@
+0 @F4@ FAM                    <--Family ID
+1 HUSB @I2@                   <--Husband is individual I2
+1 WIFE @I3@                   <--Wife is individual I3
+1 MARR                        <--Marriage event
+2 DATE 25 MAY 1989            <--Marriage date 
+1 CHIL @I1@                   <--Child is individual I1
+0 @F8@ FAM
+1 HUSB @I5@
+1 WIFE @I6@
+1 MARR
+2 DATE 5 APR 1961
+1 CHIL @I2@
+1 CHIL @I7@
+0 @F12@ FAM
+1 HUSB @I9@
+1 WIFE @I10@
+1 MARR
+2 DATE 4 JUN 1961
+1 CHIL @I3@
+1 CHIL @I11@
+0 @F16@ FAM
+1 HUSB @I13@
+1 WIFE @I14@
+1 MARR
+2 DATE 18 JUN 1933
+1 CHIL @I5@
+1 CHIL @I15@
+0 @F20@ FAM
+1 HUSB @I17@
+1 WIFE @I18@
+1 MARR
+2 DATE 17 JUL 1933
+1 CHIL @I10@
+1 CHIL @I19@
+0 @F24@ FAM
+1 HUSB @I21@
+1 WIFE @I22@
+1 MARR
+2 DATE 28 JUN 1905
+1 CHIL @I13@
+1 CHIL @I23@
+0 @F28@ FAM
+1 HUSB @I25@
+1 WIFE @I26@
+1 MARR
+2 DATE 27 MAY 1905
+1 CHIL @I18@
+1 CHIL @I27@
+0 @F32@ FAM
+1 HUSB @I29@
+1 WIFE @I30@
+1 MARR
+2 DATE 23 JUN 1877
+1 CHIL @I21@
+1 CHIL @I31@
+0 @F36@ FAM
+1 HUSB @I33@
+1 WIFE @I34@
+1 MARR
+2 DATE 25 MAR 1877
+1 CHIL @I26@
+1 CHIL @I35@
+0 TRLR                        <--Signifies end of the file 

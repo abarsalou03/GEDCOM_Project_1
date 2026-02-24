@@ -1,0 +1,450 @@
+---
+title: "Personalized Genealogical Report (Using Synthetic GEDCOM files)"
+author: "Alyson Barsalou"
+format:
+  html:
+    embed-resources: true
+    toc: true
+    code-fold: true
+params:
+  gedcom_path: "synthetic_branchable.ged"
+  individual_id: "@I1@"     # root person ID (example: "@I1@")
+  generations: 4            # how many generations of ancestors to include
+  branch: "all"             # all | paternal | maternal
+---
+
+```{r}
+#| message: false
+#| warning: false
+
+# Load the necessary packages
+library(tidyverse)
+library(kableExtra)
+library(DiagrammeR)
+  # DiagrammeR = family tree diagram using Graphviz (DOT language)
+
+```
+## Access the README.txt to generate synthetic GEDCOM reports to run this project
+ 
+## Step 1: Read In and Parse 
+>This step will read in the generated GEDCOM file. For the case of this project, a function has been made to generate synthetic GEDCOM files following a specific format necessary for the requirements of this project. This segment of code will also alter the text file into tables.
+
+```{r}
+#| message: false
+#| warning: false
+
+# Goal: Convert a GEDCOM text file into two data tables:
+#   Individuals = one row per person (INDI)
+#   Families    = one row per family (FAM)
+
+# When we want "the first value, or NA"
+first_or_na <- function(x) {
+  if (length(x) == 0) return(NA_character_)
+  if (is.na(x[1])) return(NA_character_)
+  x[1]
+}
+
+# Extract all IDs from lines (returns character(0) if none)
+safe_extract_ids <- function(lines, pattern) {
+  if (length(lines) == 0) return(character(0))
+  out <- str_extract_all(lines, pattern)
+  if (length(out) == 0) return(character(0))
+  unlist(out, use.names = FALSE) %>% discard(is.na)
+}
+
+# Main function: parse GEDCOM into tidy tables
+read_gedcom_tidy <- function(path) {
+
+  # Read file as plain text lines
+  x <- readLines(path, warn = FALSE)
+
+  # GEDCOM records start with level "0"
+  rec_starts <- which(str_detect(x, "^0 "))
+  rec_ends <- c(rec_starts[-1] - 1, length(x))
+
+  # Each record is a block of lines
+  blocks <- map2(rec_starts, rec_ends, ~ x[.x:.y])
+
+  # Parse for the individual (the root of the GEDCOM file)
+  parse_indi <- function(b) {
+
+    id <- str_extract(b[1], "@I[0-9]+@")
+
+    name_line <- b[str_detect(b, "^1 NAME ")]
+    sex_line  <- b[str_detect(b, "^1 SEX ")]
+
+    name <- if (length(name_line) > 0) str_remove(name_line[1], "^1 NAME ") else NA_character_
+    sex  <- if (length(sex_line)  > 0) str_remove(sex_line[1],  "^1 SEX ")  else NA_character_
+
+    # Birth info (BIRT block)
+    birt_idx <- which(str_detect(b, "^1 BIRT"))[1]
+    birt_date <- NA_character_
+    birt_plac <- NA_character_
+
+    if (!is.na(birt_idx)) {
+      sub <- b[(birt_idx+1):min(length(b), birt_idx+6)]
+      date_line <- sub[str_detect(sub, "^2 DATE ")]
+      plac_line <- sub[str_detect(sub, "^2 PLAC ")]
+
+      if (length(date_line) > 0) birt_date <- str_remove(date_line[1], "^2 DATE ")
+      if (length(plac_line) > 0) birt_plac <- str_remove(plac_line[1], "^2 PLAC ")
+    }
+
+    # Family links
+    famc <- safe_extract_ids(b[str_detect(b, "^1 FAMC ")], "@F[0-9]+@") # family as child
+    fams <- safe_extract_ids(b[str_detect(b, "^1 FAMS ")], "@F[0-9]+@") # family as spouse
+
+    tibble(
+      id = id,
+      name = name,
+      sex = sex,
+      birth_date_raw = birt_date,
+      birth_place = birt_plac,
+      famc = if (length(famc) == 0) NA_character_ else paste(famc, collapse = ","),
+      fams = if (length(fams) == 0) NA_character_ else paste(fams, collapse = ",")
+    )
+  }
+
+  # Parse the Family data 
+  parse_fam <- function(b) {
+
+    fid <- str_extract(b[1], "@F[0-9]+@")
+
+    husb_line <- b[str_detect(b, "^1 HUSB ")]
+    wife_line <- b[str_detect(b, "^1 WIFE ")]
+    chil_lines <- b[str_detect(b, "^1 CHIL ")]
+
+    husb <- if (length(husb_line) > 0) str_extract(husb_line[1], "@I[0-9]+@") else NA_character_
+    wife <- if (length(wife_line) > 0) str_extract(wife_line[1], "@I[0-9]+@") else NA_character_
+    chil <- safe_extract_ids(chil_lines, "@I[0-9]+@")
+
+    # Marriage date (MARR block)
+    marr_idx <- which(str_detect(b, "^1 MARR"))[1]
+    marr_date <- NA_character_
+    if (!is.na(marr_idx)) {
+      sub <- b[(marr_idx+1):min(length(b), marr_idx+4)]
+      date_line <- sub[str_detect(sub, "^2 DATE ")]
+      if (length(date_line) > 0) marr_date <- str_remove(date_line[1], "^2 DATE ")
+    }
+
+    tibble(
+      fam_id = fid,
+      husb = husb,
+      wife = wife,
+      marr_date_raw = marr_date,
+      children = if (length(chil) == 0) NA_character_ else paste(chil, collapse = ",")
+    )
+  }
+
+  # Split blocks into INDI vs FAM
+  indi_blocks <- blocks[map_lgl(blocks, ~ str_detect(.x[1], " INDI$"))]
+  fam_blocks  <- blocks[map_lgl(blocks, ~ str_detect(.x[1], " FAM$"))]
+
+  individuals <- map_dfr(indi_blocks, parse_indi)
+  families    <- map_dfr(fam_blocks,  parse_fam)
+
+  list(individuals = individuals, families = families)
+}
+
+# Run the parser using the created parameter
+ged <- read_gedcom_tidy(params$gedcom_path)
+individuals <- ged$individuals
+families <- ged$families
+
+```
+
+## Step 2: Get Parents 
+> This step provides helper functions for working with genealogical (GEDCOM) family data. It extracts and cleans key relationship information (including parents, spouses, and children) by parsing family and individual ID's and handling missing values. Together, these functions help to build the family trees or timelines by linking individuals to their relatives and extracting usable year information from date strings.
+
+```{r}
+# Split "A,B,C" into c("A","B","C")
+split_ids <- function(x) {
+  if (length(x) == 0 || is.na(x[1]) || x[1] == "") return(character(0))
+  str_split(x[1], ",")[[1]] %>% str_trim()
+}
+
+# Extract the 4-digit year (Example: at the end of "12 MAR 1950")
+# This makes it so the timeline uses real years like 1950.
+get_year <- function(date_raw) {
+  if (is.na(date_raw) || date_raw == "") return(NA_integer_)
+  y <- str_extract(date_raw, "[0-9]{4}$")
+  if (is.na(y)) NA_integer_ else as.integer(y)
+}
+
+# Get parents of an individual using their FAMC family
+get_parents <- function(ind_id, individuals, families) {
+
+  famc <- individuals %>% filter(id == ind_id) %>% pull(famc)
+  fam_ids <- split_ids(famc)
+  if (length(fam_ids) == 0) return(list(father = NA_character_, mother = NA_character_))
+
+  fam <- families %>% filter(fam_id == fam_ids[1])
+
+  list(
+    father = first_or_na(fam$husb),
+    mother = first_or_na(fam$wife)
+  )
+}
+
+# Get spouse-family IDs from FAMS
+get_spouse_fams <- function(ind_id, individuals) {
+  fams <- individuals %>% filter(id == ind_id) %>% pull(fams)
+  split_ids(fams)
+}
+
+# Get spouse IDs (if any)
+get_spouses <- function(ind_id, individuals, families) {
+  fam_ids <- get_spouse_fams(ind_id, individuals)
+  if (length(fam_ids) == 0) return(character(0))
+
+  families %>%
+    filter(fam_id %in% fam_ids) %>%
+    transmute(spouse = if_else(husb == ind_id, wife, husb)) %>%
+    pull(spouse) %>%
+    unique() %>%
+    discard(~ is.na(.x) || .x == "")
+}
+
+# Get children IDs (if any)
+get_children <- function(ind_id, individuals, families) {
+  fam_ids <- get_spouse_fams(ind_id, individuals)
+  if (length(fam_ids) == 0) return(character(0))
+
+  families %>%
+    filter(fam_id %in% fam_ids) %>%
+    pull(children) %>%
+    discard(is.na) %>%
+    paste(collapse = ",") %>%
+    str_split(",") %>%
+    unlist() %>%
+    str_trim() %>%
+    unique() %>%
+    discard(~ is.na(.x) || .x == "")
+}
+```
+
+## Step 3: Spouses/Children/Branch Filter Generations
+>This step validates user-specified parameters for branch selection and number of generations, then collects ancestor IDs based on whether the user chooses all ancestors, only paternal, or only maternal lineage (this will be useful for ShinyApp development when drop down features are added). It traces parent relationships using helper functions to build a list of relevant individuals up to the requested generation depth. Lastly, it subsets the individuals and families datasets to include only those connected to the selected ancestors for use in reporting or visualization.
+
+```{r}
+#| message: false
+#| warning: false
+
+branch_choice <- params$branch
+if (!branch_choice %in% c("all", "paternal", "maternal")) branch_choice <- "all"
+
+gen_n <- params$generations
+if (!is.numeric(gen_n) || is.na(gen_n) || gen_n < 1) gen_n <- 3
+gen_n <- as.integer(gen_n)
+
+# Collect ancestors depending on branch setting
+get_ancestor_ids <- function(root_id, generations, branch, individuals, families) {
+
+  keep <- c(root_id)
+
+  if (branch == "all") {
+    current <- c(root_id)
+    for (g in seq_len(generations)) {
+      parents <- map(current, ~ get_parents(.x, individuals, families))
+      next_ids <- parents %>%
+        map(~ c(.x$father, .x$mother)) %>%
+        unlist() %>%
+        unique() %>%
+        discard(is.na)
+
+      if (length(next_ids) == 0) break
+      keep <- unique(c(keep, next_ids))
+      current <- next_ids
+    }
+    return(keep)
+  }
+
+  # paternal or maternal = follow one chain
+  current <- root_id
+  for (g in seq_len(generations)) {
+    p <- get_parents(current, individuals, families)
+    next_id <- if (branch == "paternal") p$father else p$mother
+    if (is.na(next_id)) break
+    keep <- unique(c(keep, next_id))
+    current <- next_id
+  }
+
+  keep
+}
+
+ancestor_ids <- get_ancestor_ids(
+  root_id = params$individual_id,
+  generations = gen_n,
+  branch = branch_choice,
+  individuals = individuals,
+  families = families
+)
+
+# Subset individuals (only those we want to report on)
+sub_individuals <- individuals %>% filter(id %in% ancestor_ids)
+
+# Subset families that involve these individuals
+id_pattern <- paste0("(", paste(ancestor_ids, collapse = "|"), ")")
+
+sub_families <- families %>%
+  filter(
+    husb %in% ancestor_ids |
+      wife %in% ancestor_ids |
+      if_else(is.na(children), FALSE, str_detect(children, id_pattern))
+  )
+```
+
+## Step 4: Individual Summary Table
+>This step filters the dataset to select a single individual based on the provided ID parameter and extracts key demographic information, including name, sex, birth year, and birth place. It uses a helper function to convert the raw birth date into a numeric year for cleaner display. The selected information is then formatted into a styled summary table using kable and kableExtra for presentation in the final report.
+
+```{r}
+center <- individuals %>% filter(id == params$individual_id)
+
+center %>%
+  transmute(
+    Individual_ID = id,
+    Name = name,
+    Sex = sex,
+    Birth_Year = map_int(birth_date_raw, get_year),
+    Birth_Place = birth_place
+  ) %>%
+  kbl(caption = "Individual Summary Table", align = "c") %>%
+  kable_styling(full_width = FALSE, bootstrap_options = c("striped", "hover"))
+```
+
+## Step 5: Family Relationship Table
+> This step retrieves the selected individual’s immediate family relationships, including parents, spouses, and children, using helper functions. It organizes the relationship types and corresponding IDs into a structured table, then converts those IDs into readable names by matching them against the individuals dataset. The final result is displayed as a formatted and styled family relationship table using kable and kableExtra for clear presentation.
+
+```{r}
+p <- get_parents(params$individual_id, individuals, families)
+spouses <- get_spouses(params$individual_id, individuals, families)
+kids <- get_children(params$individual_id, individuals, families)
+
+rel_tbl <- tibble(
+  Relationship = c("Father", "Mother", "Spouse(s)", "Child(ren)"),
+  IDs = c(
+    p$father,
+    p$mother,
+    if (length(spouses) == 0) NA_character_ else paste(spouses, collapse = ", "),
+    if (length(kids) == 0) NA_character_ else paste(kids, collapse = ", ")
+  )
+) %>%
+  mutate(
+    Names = case_when(
+      is.na(IDs) ~ NA_character_,
+      Relationship %in% c("Father","Mother") ~ individuals$name[match(IDs, individuals$id)],
+      TRUE ~ {
+        ids <- str_split(IDs, ",\\s*")[[1]]
+        paste(individuals$name[match(ids, individuals$id)], collapse = ", ")
+      }
+    )
+  )
+
+rel_tbl %>%
+  kbl(caption = "Family Relationship Table", align = "c") %>%
+  kable_styling(full_width = FALSE, bootstrap_options = c("striped", "hover"))
+```
+
+## Step 6: Generational Summary Count 
+> This step creates a summary table reporting key parameters and results from the generational filtering process from step 3, including the selected lineage branch, the number of generations requested, and the total individuals and families included. It provides a quick overview of how much genealogical data is represented in the current report. The summary is formatted and styled using kable and kableExtra for clear presentation.
+
+```{r}
+tibble(
+  Branch = branch_choice,
+  Generations_Requested = gen_n,
+  Individuals_Included = nrow(sub_individuals),
+  Families_Included = nrow(sub_families)
+) %>%
+  kbl(caption = "Generational Summary Counts", align = "c") %>%
+  kable_styling(full_width = FALSE, bootstrap_options = c("striped"))
+```
+
+## Step 7: Family Tree Diagram
+> This step constructs a pedigree graph by generating parent-to-child relationships within the selected subset of individuals. It builds a table of edges linking each child to their father and mother, includes only individuals in the current subset, and removes duplicates or incorrect connections. If valid relationships exist, it generates Graphviz (DOT) code and renders a visual family tree using DiagrammeR, displaying the hierarchical parent–child structure.
+
+- [DiagrammeR Documentation](https://rich-iannone.github.io/DiagrammeR/)
+- [grViz() Function Reference (DiagrammeR)](https://rich-iannone.github.io/DiagrammeR/reference/grViz.html)
+- [Graphviz DOT Language Guide](https://graphviz.org/doc/info/lang.html)
+- [GEDCOM Data Structure Overview (FamilySearch Developers)](https://www.familysearch.org/developers/docs/guides/gedcom)
+
+
+```{r}
+#| message: false
+#| warning: false
+
+# Draw parent -> child arrows for the selected subset.
+
+ped_edges <- map_dfr(sub_individuals$id, function(cid) {
+  p <- get_parents(cid, individuals, families)
+  tibble(child = cid, father = p$father, mother = p$mother)
+}) %>%
+  pivot_longer(cols = c(father, mother), values_to = "parent") %>%
+  filter(!is.na(parent)) %>%
+  filter(parent %in% sub_individuals$id, child %in% sub_individuals$id) %>%
+  transmute(from = parent, to = child) %>%
+  distinct() %>%
+  filter(from != to)
+
+if (nrow(ped_edges) == 0) {
+  cat("No pedigree edges available. Try branch='all' or increase generations.")
+} else {
+
+  node_tbl <- sub_individuals %>%
+    transmute(id = id, label = name) %>%
+    distinct()
+
+  node_lines <- paste0('"', node_tbl$id, '" [label="', gsub('"', '', node_tbl$label), '"];')
+  edge_lines <- paste0('"', ped_edges$from, '" -> "', ped_edges$to, '";')
+
+  dot <- paste0(
+    "digraph pedigree {\n",
+    "  graph [layout=dot, rankdir=TB];\n",
+    "  node [shape=box];\n",
+    "  ", paste(node_lines, collapse = "\n  "), "\n",
+    "  ", paste(edge_lines, collapse = "\n  "), "\n",
+    "}\n"
+  )
+
+  DiagrammeR::grViz(dot)
+}
+```
+
+
+## Step 8: Timeline of Family Events 
+>This step visualizes the chronological sequence of births and marriages for the selected individual and their specified lineage branch. Birth events are shown for each individual, and marriage events are represented as combined labels (separted with a "/". The visualization allows users to observe generational progression and family formation patterns across time.
+
+```{r}
+birth_events <- sub_individuals %>%
+  mutate(Year = map_int(birth_date_raw, get_year)) %>%
+  filter(!is.na(Year)) %>%
+  transmute(Year, Event = "Birth", Person = name)
+
+marriage_events <- sub_families %>%
+  mutate(Year = map_int(marr_date_raw, get_year)) %>%
+  filter(!is.na(Year)) %>%
+  transmute(
+    Year,
+    Event = "Marriage",
+    Person = paste0(
+      individuals$name[match(husb, individuals$id)], " + ",
+      individuals$name[match(wife, individuals$id)]
+    )
+  )
+
+timeline <- bind_rows(birth_events, marriage_events) %>%
+  arrange(Year)
+
+if (nrow(timeline) == 0) {
+  cat("No timeline events available in the selected subset.")
+} else {
+  ggplot(timeline, aes(x = Year, y = reorder(Person, Year))) +
+    geom_point() +
+    labs(
+      title = "Timeline of Family Events (Births and Marriages)",
+      x = "Year",
+      y = ""
+    ) +
+    theme_minimal()
+}
+```
+
